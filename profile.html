@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>الملف الشخصي</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="profile-container">
+        <div class="profile-header">
+            <button class="back-btn" onclick="window.location.href='chat.html'">
+                <i class="fas fa-arrow-right"></i>
+            </button>
+            <h2>الملف الشخصي</h2>
+            <button class="icon-btn" onclick="logout()">
+                <i class="fas fa-sign-out-alt"></i>
+            </button>
+        </div>
+        
+        <div class="profile-content">
+            <div class="profile-avatar-section">
+                <div class="avatar-wrapper">
+                    <div class="avatar-large" id="profileAvatar">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <button class="change-avatar-btn" onclick="document.getElementById('avatarInput').click()">
+                        <i class="fas fa-camera"></i>
+                    </button>
+                    <input type="file" id="avatarInput" style="display: none;" accept="image/*">
+                </div>
+                <h3 id="profileName">جاري التحميل...</h3>
+                <p id="profileEmail">-</p>
+            </div>
+            
+            <div class="profile-info">
+                <div class="info-card">
+                    <div class="info-header">
+                        <i class="fas fa-info-circle"></i>
+                        <h4>معلومات الحساب</h4>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">الاسم:</span>
+                        <span class="value" id="displayName">-</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">البريد الإلكتروني:</span>
+                        <span class="value" id="displayEmail">-</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">تاريخ الانضمام:</span>
+                        <span class="value" id="joinDate">-</span>
+                    </div>
+                </div>
+                
+                <div class="info-card">
+                    <div class="info-header">
+                        <i class="fas fa-edit"></i>
+                        <h4>تعديل المعلومات</h4>
+                    </div>
+                    <form id="updateProfileForm">
+                        <div class="form-group">
+                            <label>الاسم الجديد</label>
+                            <input type="text" id="newName" placeholder="اترك فارغاً إذا لم ترد التغيير">
+                        </div>
+                        <button type="submit" class="btn-primary">
+                            <i class="fas fa-save"></i>
+                            حفظ التغييرات
+                        </button>
+                    </form>
+                </div>
+                
+                <div class="info-card danger">
+                    <div class="info-header">
+                        <i class="fas fa-exclamation-triangle"></i>
+                        <h4>منطقة الخطر</h4>
+                    </div>
+                    <p class="warning-text">
+                        تسجيل الخروج سيؤدي إلى إنهاء جلستك الحالية
+                    </p>
+                    <button onclick="logout()" class="btn-danger">
+                        <i class="fas fa-sign-out-alt"></i>
+                        تسجيل الخروج
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="notificationContainer" class="notification-container"></div>
+    
+    <script src="config.js"></script>
+    <script>
+        initializeFirebase();
+        checkAuthAndRedirect();
+        
+        const user = getCurrentUser();
+        if (!user) {
+            window.location.href = 'index.html';
+        }
+        
+        // عرض معلومات المستخدم
+        function displayUserInfo() {
+            document.getElementById('profileName').textContent = user.displayName || 'مستخدم';
+            document.getElementById('profileEmail').textContent = user.email;
+            document.getElementById('displayName').textContent = user.displayName || 'مستخدم';
+            document.getElementById('displayEmail').textContent = user.email;
+            
+            const joinDate = new Date(user.timestamp || Date.now()).toLocaleDateString('ar-EG');
+            document.getElementById('joinDate').textContent = joinDate;
+            
+            if (user.photoURL) {
+                document.getElementById('profileAvatar').innerHTML = `<img src="${user.photoURL}" alt="صورة">`;
+            }
+        }
+        
+        displayUserInfo();
+        
+        // تحديث الصورة الشخصية
+        document.getElementById('avatarInput').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            if (file.size > 5 * 1024 * 1024) {
+                showNotification('حجم الصورة كبير جداً (الحد الأقصى 5MB)', 'error');
+                return;
+            }
+            
+            showNotification('جاري رفع الصورة...', 'info');
+            
+            try {
+                const photoURL = await uploadImage(file);
+                if (photoURL) {
+                    await updateProfile({ photoURL });
+                    user.photoURL = photoURL;
+                    
+                    document.getElementById('profileAvatar').innerHTML = `<img src="${photoURL}" alt="صورة">`;
+                    showNotification('تم تحديث الصورة بنجاح', 'success');
+                }
+            } catch (error) {
+                console.error('خطأ في رفع الصورة:', error);
+                showNotification('فشل رفع الصورة', 'error');
+            }
+        });
+        
+        // تحديث المعلومات
+        document.getElementById('updateProfileForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const newName = document.getElementById('newName').value.trim();
+            
+            if (!newName) {
+                showNotification('لم يتم إدخال أي تغييرات', 'warning');
+                return;
+            }
+            
+            if (newName.length < 3) {
+                showNotification('الاسم قصير جداً', 'error');
+                return;
+            }
+            
+            try {
+                await updateProfile({ displayName: newName });
+                user.displayName = newName;
+                
+                displayUserInfo();
+                document.getElementById('newName').value = '';
+                
+                showNotification('تم تحديث الملف الشخصي بنجاح', 'success');
+            } catch (error) {
+                console.error('خطأ في التحديث:', error);
+                showNotification('فشل تحديث الملف الشخصي', 'error');
+            }
+        });
+    </script>
+</body>
+</html>
